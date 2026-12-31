@@ -5,7 +5,7 @@ from alpha_server.core.route_registry import register_route
 from quantquill.data.angel_one.utils.app import AngelOneSmartApp
 from quantquill.data.av_massive.query import get_api_client
 
-@register_route(prefix="/ohlc", tags=["marketdata"])
+@register_route(prefix="/api/v1/ohlc", tags=["marketdata"])
 class OHLCChartsRouter:
     def __init__(self, prefix: str = "", tags: list = None, dependencies: list = None):
         self.router = APIRouter(prefix=prefix, tags=tags, dependencies=dependencies)

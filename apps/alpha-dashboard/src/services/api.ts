@@ -122,7 +122,7 @@ export const ohlcApi = {
     multiplier: number,
     interval: string
   ) =>
-    api.get<OHLCBar[]>('/ohlc/', {
+    api.get<OHLCBar[]>('/api/v1/ohlc/', {
       params: {
         symbol,
         start_date: startDate,
