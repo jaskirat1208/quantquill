@@ -36,5 +36,23 @@ class RateLimitedRESTClient(RESTClient):
 def get_api_client(**kwargs):
     cred_reader = CredentialsReader('.keys.cnf')
     creds = cred_reader.get_credentials('massive_api')
-    return RateLimitedRESTClient(a            )
+    return RateLimitedRESTClient(api_key=creds['api_key'], **kwargs)
 
+if __name__ == "__main__":
+    print("Massive API client initialized with rate limiting.")
+    ms_client = get_api_client()
+    aggs = []
+    candle_info = ms_client.list_aggs(
+        "AAPL",
+        1,
+        "minute",
+        "2026-12-01",
+        "2026-12-03",
+        adjusted="true",
+        sort="asc",
+    )
+
+    for a in candle_info:
+        aggs.append(a)
+
+    print(aggs)

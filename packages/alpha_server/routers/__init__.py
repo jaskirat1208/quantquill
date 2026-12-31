@@ -5,5 +5,6 @@ from .strategy_router import StrategyRouter
 from .example_router import ExampleRouter
 from .instruments import InstrumentsRouter
 from .oi_monitor import OIMonitorRouter
+from .ohlc_charts import OHLCChartsRouter
 
-__all__ = ["HealthRouter", "StrategyRouter", "ExampleRouter", "InstrumentsRouter", "OIMonitorRouter"]
+__all__ = ["HealthRouter", "StrategyRouter", "ExampleRouter", "InstrumentsRouter", "OIMonitorRouter", "OHLCChartsRouter"]

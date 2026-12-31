@@ -102,4 +102,35 @@ export const oiMonitorApi = {
     }),
 };
 
+export interface OHLCBar {
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  vwap: number;
+  timestamp: number;
+  transactions: number;
+  otc: boolean | null;
+}
+
+export const ohlcApi = {
+  getBars: (
+    symbol: string,
+    startDate: string,
+    endDate: string,
+    multiplier: number,
+    interval: string
+  ) =>
+    api.get<OHLCBar[]>('/ohlc/', {
+      params: {
+        symbol,
+        start_date: startDate,
+        end_date: endDate,
+        multiplier,
+        interval,
+      },
+    }),
+};
+
 export default api;
