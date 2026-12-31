@@ -11,7 +11,8 @@ import {
 import {
   TrendingUp,
   Assessment,
-  MonitorHeart
+  MonitorHeart,
+  ShowChart
 } from '@mui/icons-material'
 import { useNavigate } from 'react-router-dom'
 
@@ -81,6 +82,13 @@ const LandingPage: React.FC = () => {
       icon: <MonitorHeart sx={{ fontSize: 48 }} />,
       path: '/oi-monitor',
       color: '#8b5cf6'
+    },
+    {
+      title: 'OHLC Viewer',
+      description: 'Explore historical market prices with interactive candlestick charts.',
+      icon: <ShowChart sx={{ fontSize: 48 }} />,
+      path: '/ohlc-viewer',
+      color: '#f59e0b'
     },
     {
       title: 'Instruments',

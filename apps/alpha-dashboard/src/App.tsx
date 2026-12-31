@@ -16,6 +16,7 @@ import LandingPage from './pages/LandingPage'
 import DashboardPage from './pages/DashboardPage'
 import InstrumentsPage from './pages/InstrumentsPage'
 import OIMonitorPage from './pages/OIMonitorPage'
+import OHLCViewer from './pages/OHLCViewer'
 
 const lightTheme = createTheme({
   palette: {
@@ -61,6 +62,7 @@ const AppContent: React.FC = () => {
     if (path.startsWith('/nse-ab-backtester')) return 'nse-ab-backtester'
     if (path.startsWith('/instruments')) return 'instruments'
     if (path.startsWith('/oi-monitor')) return 'oi-monitor'
+    if (path.startsWith('/ohlc-viewer')) return 'ohlc-viewer'
     return 'home'
   }
 
@@ -86,6 +88,9 @@ const AppContent: React.FC = () => {
         break
       case 'oi-monitor':
         navigate('/oi-monitor')
+        break
+      case 'ohlc-viewer':
+        navigate('/ohlc-viewer')
         break
       default:
         navigate('/')
@@ -123,6 +128,7 @@ const AppContent: React.FC = () => {
           <Route path="/nse-ab-backtester" element={<DashboardPage />} />
           <Route path="/instruments" element={<InstrumentsPage />} />
           <Route path="/oi-monitor" element={<OIMonitorPage />} />
+          <Route path="/ohlc-viewer" element={<OHLCViewer />} />
         </Routes>
       </Box>
     </Box>

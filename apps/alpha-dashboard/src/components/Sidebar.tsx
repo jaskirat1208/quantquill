@@ -15,7 +15,8 @@ import {
   TrendingUp as BacktesterIcon,
   Help as HelpIcon,
   TableChart as TableIcon,
-  Assessment as OIIcon
+  Assessment as OIIcon,
+  ShowChart as OHLCIcon
 } from '@mui/icons-material'
 import type { SidebarProps } from '../types'
 
@@ -24,6 +25,7 @@ const menuItems = [
   { id: 'nse-ab-backtester', label: 'NSE AB Backtester', icon: BacktesterIcon },
   { id: 'instruments', label: 'Instruments', icon: TableIcon },
   { id: 'oi-monitor', label: 'OI Monitor', icon: OIIcon },
+  { id: 'ohlc-viewer', label: 'OHLC Viewer', icon: OHLCIcon },
 ]
 
 const drawerWidth = 240
