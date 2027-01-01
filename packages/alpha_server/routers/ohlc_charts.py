@@ -2,8 +2,10 @@
 from fastapi import APIRouter, Query
 
 from alpha_server.core.route_registry import register_route
+from alpha_server.core.massive_errors import massive_http_exception
 from quantquill.data.angel_one.utils.app import AngelOneSmartApp
 from quantquill.data.av_massive.query import get_api_client
+from massive.exceptions import BadResponse
 
 @register_route(prefix="/api/v1/ohlc", tags=["marketdata"])
 class OHLCChartsRouter:
@@ -22,14 +24,15 @@ class OHLCChartsRouter:
         # Logic to retrieve client data for OHLC charts
 
         client = get_api_client()
-        # Assuming the client has a method to fetch OHLC data
-        ohlc_data = client.list_aggs(
-            symbol,
-            multiplier,
-            interval.lower(),
-            start_date,
-            end_date,
-            adjusted="true",
-            sort="asc",
-        )
-        return ohlc_data
+        try:
+            return list(client.list_aggs(
+                symbol,
+                multiplier,
+                interval.lower(),
+                start_date,
+                end_date,
+                adjusted="true",
+                sort="asc",
+            ))
+        except BadResponse as error:
+            raise massive_http_exception(error) from error

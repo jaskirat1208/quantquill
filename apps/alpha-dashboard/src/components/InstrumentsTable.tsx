@@ -23,7 +23,7 @@ import { AgGridReact } from 'ag-grid-react';
 import type { ColDef } from 'ag-grid-community';
 import 'ag-grid-community/styles/ag-grid.css';
 import 'ag-grid-community/styles/ag-theme-quartz.css';
-import { instrumentsApi } from '../services/api';
+import { getApiErrorMessage, instrumentsApi } from '../services/api';
 import type { Instrument } from '../types';
 
 type InstrumentCountry = 'US' | 'IN';
@@ -119,7 +119,10 @@ const InstrumentsTable: React.FC<{ country: InstrumentCountry }> = ({ country })
       }
     } catch (err) {
       if (currentRequestId === requestId.current) {
-        setError(`Failed to fetch ${country === 'US' ? 'US' : 'India'} instruments. Please try again.`);
+        setError(getApiErrorMessage(
+          err,
+          `Failed to fetch ${country === 'US' ? 'US' : 'India'} instruments. Please try again.`
+        ));
         console.error('Error fetching instruments:', err);
       }
     } finally {
