@@ -55,7 +55,7 @@ const AppContent: React.FC = () => {
   const navigate = useNavigate()
   const location = useLocation()
   const [isDarkMode, setIsDarkMode] = useState<boolean>(false)
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(true)
   const isHomePage = location.pathname === '/'
 
   // Map URL paths to active tabs
