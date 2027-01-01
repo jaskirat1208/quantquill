@@ -171,15 +171,34 @@ export interface OHLCBar {
   otc: boolean | null;
 }
 
+export interface IndicatorPoint {
+  timestamp: number;
+  value: number | null;
+}
+
+export interface MACDPoint extends IndicatorPoint {
+  signal: number | null;
+  histogram: number | null;
+}
+
+export interface OHLCIndicators {
+  sma: IndicatorPoint[];
+  ema: IndicatorPoint[];
+  rsi: IndicatorPoint[];
+  macd: MACDPoint[];
+}
+
 export const ohlcApi = {
   getBars: (
     symbol: string,
     startDate: string,
     endDate: string,
     multiplier: number,
-    interval: string
+    interval: string,
+    signal?: AbortSignal
   ) =>
     api.get<OHLCBar[]>('/api/v1/ohlc/', {
+      signal,
       params: {
         symbol,
         start_date: startDate,
@@ -187,6 +206,13 @@ export const ohlcApi = {
         multiplier,
         interval,
       },
+    }),
+  getIndicators: (
+    bars: Array<Pick<OHLCBar, 'timestamp' | 'close'>>,
+    signal?: AbortSignal
+  ) =>
+    api.post<OHLCIndicators>('/api/v1/ohlc/indicators/', bars, {
+      signal,
     }),
 };
 

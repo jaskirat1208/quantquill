@@ -55,6 +55,7 @@ const AppContent: React.FC = () => {
   const navigate = useNavigate()
   const location = useLocation()
   const [isDarkMode, setIsDarkMode] = useState<boolean>(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
 
   // Map URL paths to active tabs
   const getActiveTabFromPath = (path: string): string => {
@@ -101,7 +102,12 @@ const AppContent: React.FC = () => {
     <ThemeProvider theme={isDarkMode ? darkTheme : lightTheme}>
       <CssBaseline />
       <Box sx={{ display: 'flex', height: '100vh', bgcolor: 'background.default' }}>
-        <Sidebar activeTab={activeTab} setActiveTab={handleTabChange} />
+        <Sidebar
+          activeTab={activeTab}
+          setActiveTab={handleTabChange}
+          collapsed={sidebarCollapsed}
+          onToggle={() => setSidebarCollapsed(collapsed => !collapsed)}
+        />
       
       <Box component="main" sx={{ flexGrow: 1, overflow: 'auto', p: 3 }}>
         <AppBar position="static" elevation={0} sx={{ bgcolor: 'transparent', mb: 3 }}>

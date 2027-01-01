@@ -1,17 +1,31 @@
 
-from fastapi import APIRouter, Query
+from typing import List
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel
 
 from alpha_server.core.route_registry import register_route
 from alpha_server.core.massive_errors import massive_http_exception
 from quantquill.data.angel_one.utils.app import AngelOneSmartApp
 from quantquill.data.av_massive.query import get_api_client
 from massive.exceptions import BadResponse
+from alpha_server.technical_indicators import calculate_technical_indicators
+
+
+class IndicatorBar(BaseModel):
+    timestamp: int
+    close: float
 
 @register_route(prefix="/api/v1/ohlc", tags=["marketdata"])
 class OHLCChartsRouter:
     def __init__(self, prefix: str = "", tags: list = None, dependencies: list = None):
         self.router = APIRouter(prefix=prefix, tags=tags, dependencies=dependencies)
         self.router.add_api_route("/", self.get_client_data, methods=["GET"])
+        self.router.add_api_route(
+            "/indicators/",
+            self.get_local_indicators,
+            methods=["POST"],
+        )
 
 
     async def get_client_data(self, 
@@ -36,3 +50,10 @@ class OHLCChartsRouter:
             ))
         except BadResponse as error:
             raise massive_http_exception(error) from error
+
+    async def get_local_indicators(self, bars: List[IndicatorBar]):
+        prices = [(bar.timestamp, bar.close) for bar in bars]
+        try:
+            return calculate_technical_indicators(prices)
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
