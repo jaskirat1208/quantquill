@@ -140,6 +140,7 @@ const OHLCViewer: React.FC = () => {
   )
   const [bars, setBars] = useState<OHLCBar[]>([])
   const [indicators, setIndicators] = useState<OHLCIndicators | null>(null)
+  const hasChart = bars.length > 0
   const [visibleIndicators, setVisibleIndicators] = useState<IndicatorVisibility>({
     sma: true,
     ema: true,
@@ -152,7 +153,7 @@ const OHLCViewer: React.FC = () => {
     keltner: true,
   })
   const [showIndicators, setShowIndicators] = useState(true)
-  const [chartControlsExpanded, setChartControlsExpanded] = useState(false)
+  const [chartControlsExpanded, setChartControlsExpanded] = useState(true)
   const [indicatorPanelExpanded, setIndicatorPanelExpanded] = useState(false)
   const [indicatorParameterInputs, setIndicatorParameterInputs] =
     useState<IndicatorParameterInputs>({
@@ -186,7 +187,7 @@ const OHLCViewer: React.FC = () => {
   const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight)
 
   const selectedInterval = intervals[intervalIndex]
-  const chartHeight = Math.max(500, viewportHeight - 300)
+  const chartHeight = Math.max(650, viewportHeight - 250)
   const chartOptions = useMemo<Highcharts.Options>(() => ({
     chart: {
       backgroundColor: 'transparent',
@@ -210,7 +211,7 @@ const OHLCViewer: React.FC = () => {
       {
         title: { text: 'Price (USD)', style: { color: '#64748b' } },
         top: '0%',
-        height: '42%',
+        height: '70%',
         lineWidth: 1,
         labels: { style: { color: '#64748b' } },
         gridLineColor: '#e2e8f0',
@@ -220,8 +221,8 @@ const OHLCViewer: React.FC = () => {
           text: `RSI (${appliedIndicatorParameters.rsi_period})`,
           style: { color: '#64748b' },
         },
-        top: '44%',
-        height: '12%',
+        top: '71%',
+        height: '9%',
         offset: 0,
         min: 0,
         max: 100,
@@ -239,8 +240,8 @@ const OHLCViewer: React.FC = () => {
           text: `MACD (${appliedIndicatorParameters.macd_short_period}, ${appliedIndicatorParameters.macd_long_period}, ${appliedIndicatorParameters.macd_signal_period})`,
           style: { color: '#64748b' },
         },
-        top: '58%',
-        height: '14%',
+        top: '81%',
+        height: '10%',
         offset: 0,
         lineWidth: 1,
         labels: { style: { color: '#64748b' } },
@@ -249,25 +250,11 @@ const OHLCViewer: React.FC = () => {
       },
       {
         title: {
-          text: 'Standard deviation ($)',
+          text: 'Volatility ($)',
           style: { color: '#64748b' },
         },
-        top: '74%',
-        height: '12%',
-        offset: 0,
-        min: 0,
-        lineWidth: 1,
-        labels: { style: { color: '#64748b' } },
-        gridLineWidth: 1,
-        gridLineColor: '#e2e8f0',
-      },
-      {
-        title: {
-          text: `ATR (${appliedIndicatorParameters.atr_period})`,
-          style: { color: '#64748b' },
-        },
-        top: '88%',
-        height: '12%',
+        top: '92%',
+        height: '8%',
         offset: 0,
         min: 0,
         lineWidth: 1,
@@ -330,7 +317,6 @@ const OHLCViewer: React.FC = () => {
         color: '#d97706',
         lineColor: '#b45309',
         fillOpacity: 0.28,
-        lineWidth: 1,
         lineWidth: 0,
         zIndex: 2,
         marker: { enabled: false },
@@ -431,7 +417,7 @@ const OHLCViewer: React.FC = () => {
         id: 'atr',
         name: `ATR (${appliedIndicatorParameters.atr_period})`,
         data: indicators?.atr?.map(point => [point.timestamp, point.value]) ?? [],
-        yAxis: 4,
+        yAxis: 3,
         color: '#f97316',
         lineWidth: 2,
         marker: { enabled: false },
@@ -550,6 +536,7 @@ const OHLCViewer: React.FC = () => {
     setBars([])
     setIndicators(null)
     setLoadedQuery(null)
+    setChartControlsExpanded(true)
     const controller = new AbortController()
     const currentRequestId = ++requestId.current
     requestController.current = controller
@@ -564,6 +551,7 @@ const OHLCViewer: React.FC = () => {
       )
       if (currentRequestId !== requestId.current) return
       setBars(response.data)
+      if (response.data.length > 0) setChartControlsExpanded(false)
       setLoadedQuery({
         symbol: normalizedSymbol,
         intervalLabel: selectedInterval.label,
@@ -696,18 +684,20 @@ const OHLCViewer: React.FC = () => {
         spacing={1.5}
         alignItems="center"
         justifyContent="space-between"
-        sx={{ mb: 1 }}
+        sx={{ mb: hasChart ? 0.5 : 1 }}
       >
         <Stack direction="row" spacing={1.5} alignItems="center">
-          <ShowChart color="primary" />
-          <Typography variant="h4" fontWeight="bold">
+          <ShowChart color="primary" fontSize={hasChart ? 'small' : 'medium'} />
+          <Typography variant={hasChart ? 'h6' : 'h4'} fontWeight="bold">
             OHLC Viewer
           </Typography>
         </Stack>
       </Stack>
-      <Typography color="text.secondary" sx={{ mb: 3 }}>
-        Explore price, momentum, and volatility with candlesticks, moving averages, RSI, MACD, sigma bands, ATR, and Keltner Channels.
-      </Typography>
+      {!hasChart && (
+        <Typography color="text.secondary" sx={{ mb: 3 }}>
+          Explore price, momentum, and volatility with candlesticks, moving averages, RSI, MACD, sigma bands, ATR, and Keltner Channels.
+        </Typography>
+      )}
 
       <Paper
         component="form"
