@@ -3,6 +3,8 @@
 from fastapi import APIRouter, Query
 from alpha_server.models.etc.instruments import get_instruments, getInstrumentsByUnderlying
 from alpha_server.core.route_registry import register_route
+from alpha_server.core.massive_errors import massive_http_exception
+from massive.exceptions import BadResponse
 from typing import Optional, List
 from datetime import datetime
 from itertools import islice
@@ -30,15 +32,19 @@ class InstrumentsRouter:
         page_size: int = Query(200, ge=1, le=500, description="Number of tickers per page")
     ):
         start = (page - 1) * page_size
-        tickers = get_api_client().list_tickers(
-            search=search.strip() if search else None,
-            market=market or None,
-            exchange=exchange or None,
-            type=instrument_type or None,
-            active=True,
-            limit=page_size + 1,
-        )
-        results = list(islice(tickers, start, start + page_size + 1))
+        try:
+            tickers = get_api_client().list_tickers(
+                search=search.strip() if search else None,
+                market=market or None,
+                exchange=exchange or None,
+                type=instrument_type or None,
+                active=True,
+                limit=page_size + 1,
+            )
+            results = list(islice(tickers, start, start + page_size + 1))
+        except BadResponse as error:
+            raise massive_http_exception(error) from error
+
         has_next = len(results) > page_size
         results = results[:page_size]
 

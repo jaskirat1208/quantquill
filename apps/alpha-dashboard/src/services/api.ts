@@ -14,6 +14,23 @@ const api: AxiosInstance = axios.create({
   },
 });
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
+export const getApiErrorMessage = (error: unknown, fallback: string): string => {
+  if (isRecord(error) && isRecord(error.response) && isRecord(error.response.data)) {
+    const { detail, message } = error.response.data;
+    if (typeof detail === 'string') return detail;
+    if (isRecord(detail) && typeof detail.message === 'string') {
+      return typeof detail.source === 'string'
+        ? `${detail.source}: ${detail.message}`
+        : detail.message;
+    }
+    if (typeof message === 'string') return message;
+  }
+  return error instanceof Error ? error.message : fallback;
+};
+
 // Strategy API
 export const strategyApi = {
   getStrategies: () => api.get<StrategiesResponse>('/strategies'),

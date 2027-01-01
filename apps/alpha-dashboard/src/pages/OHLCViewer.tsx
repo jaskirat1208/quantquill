@@ -14,7 +14,13 @@ import {
 import { ShowChart } from '@mui/icons-material'
 import Highcharts from 'highcharts/highstock'
 import { HighchartsReact } from 'highcharts-react-official'
-import { instrumentsApi, ohlcApi, type MassiveTicker, type OHLCBar } from '../services/api'
+import {
+  getApiErrorMessage,
+  instrumentsApi,
+  ohlcApi,
+  type MassiveTicker,
+  type OHLCBar,
+} from '../services/api'
 
 const intervals = [
   { label: '1 minute', multiplier: 1, unit: 'minute' },
@@ -30,24 +36,6 @@ const formatDate = (date: Date): string => {
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const day = String(date.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
-}
-
-const getErrorMessage = (error: unknown, fallback = 'Unable to load market data.'): string => {
-  if (typeof error === 'object' && error !== null && 'response' in error) {
-    const response = error.response
-    if (
-      typeof response === 'object' &&
-      response !== null &&
-      'data' in response &&
-      typeof response.data === 'object' &&
-      response.data !== null &&
-      'detail' in response.data &&
-      typeof response.data.detail === 'string'
-    ) {
-      return response.data.detail
-    }
-  }
-  return error instanceof Error ? error.message : fallback
 }
 
 const OHLCViewer: React.FC = () => {
@@ -164,7 +152,7 @@ const OHLCViewer: React.FC = () => {
         .catch(requestError => {
           if (active) {
             setTickerOptions([])
-            setTickerSearchError(getErrorMessage(requestError, 'Unable to search tickers.'))
+            setTickerSearchError(getApiErrorMessage(requestError, 'Unable to search tickers.'))
           }
         })
         .finally(() => {
@@ -210,7 +198,7 @@ const OHLCViewer: React.FC = () => {
         endDate,
       })
     } catch (requestError) {
-      setError(getErrorMessage(requestError))
+      setError(getApiErrorMessage(requestError, 'Unable to load market data.'))
     } finally {
       setLoading(false)
     }
