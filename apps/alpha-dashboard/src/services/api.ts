@@ -24,7 +24,47 @@ export const strategyApi = {
 };
 
 // Instruments API
+export interface MassiveTicker {
+  ticker: string;
+  name: string | null;
+  market: string | null;
+  primary_exchange: string | null;
+  type: string | null;
+}
+
+export interface MassiveTickersResponse {
+  tickers: MassiveTicker[];
+  pagination: {
+    page: number;
+    page_size: number;
+    has_next: boolean;
+    has_prev: boolean;
+  };
+}
+
+export interface MassiveTickerFilters {
+  market?: string;
+  exchange?: string;
+  instrumentType?: string;
+}
+
 export const instrumentsApi = {
+  searchMassiveTickers: (
+    search?: string,
+    page = 1,
+    pageSize = 200,
+    filters: MassiveTickerFilters = {}
+  ) =>
+    api.get<MassiveTickersResponse>('/instruments/massive/tickers', {
+      params: {
+        search,
+        market: filters.market,
+        exchange: filters.exchange,
+        instrument_type: filters.instrumentType,
+        page,
+        page_size: pageSize,
+      },
+    }),
   getInstruments: (page: number, pageSize: number, search?: string) => {
     const params: any = {
       page,

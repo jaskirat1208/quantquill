@@ -5,6 +5,8 @@ from alpha_server.models.etc.instruments import get_instruments, getInstrumentsB
 from alpha_server.core.route_registry import register_route
 from typing import Optional, List
 from datetime import datetime
+from itertools import islice
+from quantquill.data.av_massive.query import get_api_client
 
 @register_route(prefix="/instruments", tags=["instruments"])
 class InstrumentsRouter:
@@ -14,8 +16,51 @@ class InstrumentsRouter:
         # Register routes
         self.router.add_api_route("/all", self.get_all_instruments, methods=["GET"])
         self.router.add_api_route("/search", self.search_instruments, methods=["GET"])
+        self.router.add_api_route("/massive/tickers", self.search_massive_tickers, methods=["GET"])
         self.router.add_api_route("/option_chain/expiry", self.get_available_expiries, methods=['GET'])
         self.router.add_api_route("/option_chain/strike", self.get_available_strikes, methods=['GET'])
+
+    async def search_massive_tickers(
+        self,
+        search: Optional[str] = Query(None, min_length=2, max_length=50, description="Ticker or company name"),
+        market: Optional[str] = Query(None, description="Market type"),
+        exchange: Optional[str] = Query(None, description="Primary exchange MIC"),
+        instrument_type: Optional[str] = Query(None, description="Massive ticker type"),
+        page: int = Query(1, ge=1, description="Page number (1-based)"),
+        page_size: int = Query(200, ge=1, le=500, description="Number of tickers per page")
+    ):
+        start = (page - 1) * page_size
+        tickers = get_api_client().list_tickers(
+            search=search.strip() if search else None,
+            market=market or None,
+            exchange=exchange or None,
+            type=instrument_type or None,
+            active=True,
+            limit=page_size + 1,
+        )
+        results = list(islice(tickers, start, start + page_size + 1))
+        has_next = len(results) > page_size
+        results = results[:page_size]
+
+        return {
+            "tickers": [
+            {
+                "ticker": ticker.ticker,
+                "name": ticker.name,
+                "market": ticker.market,
+                "primary_exchange": ticker.primary_exchange,
+                "type": ticker.type,
+            }
+            for ticker in results
+            if ticker.ticker
+            ],
+            "pagination": {
+                "page": page,
+                "page_size": page_size,
+                "has_next": has_next,
+                "has_prev": page > 1,
+            },
+        }
 
 
     async def get_all_instruments(

@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import {
   Alert,
+  Autocomplete,
   Box,
   Button,
   CircularProgress,
@@ -13,7 +14,7 @@ import {
 import { ShowChart } from '@mui/icons-material'
 import Highcharts from 'highcharts/highstock'
 import { HighchartsReact } from 'highcharts-react-official'
-import { ohlcApi, type OHLCBar } from '../services/api'
+import { instrumentsApi, ohlcApi, type MassiveTicker, type OHLCBar } from '../services/api'
 
 const intervals = [
   { label: '1 minute', multiplier: 1, unit: 'minute' },
@@ -31,7 +32,7 @@ const formatDate = (date: Date): string => {
   return `${year}-${month}-${day}`
 }
 
-const getErrorMessage = (error: unknown): string => {
+const getErrorMessage = (error: unknown, fallback = 'Unable to load market data.'): string => {
   if (typeof error === 'object' && error !== null && 'response' in error) {
     const response = error.response
     if (
@@ -46,7 +47,7 @@ const getErrorMessage = (error: unknown): string => {
       return response.data.detail
     }
   }
-  return error instanceof Error ? error.message : 'Unable to load market data.'
+  return error instanceof Error ? error.message : fallback
 }
 
 const OHLCViewer: React.FC = () => {
@@ -70,6 +71,9 @@ const OHLCViewer: React.FC = () => {
   } | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [tickerOptions, setTickerOptions] = useState<MassiveTicker[]>([])
+  const [tickerSearchLoading, setTickerSearchLoading] = useState(false)
+  const [tickerSearchError, setTickerSearchError] = useState('')
 
   const selectedInterval = intervals[intervalIndex]
   const chartOptions = useMemo<Highcharts.Options>(() => ({
@@ -136,6 +140,44 @@ const OHLCViewer: React.FC = () => {
     }],
   }), [bars, loadedQuery])
 
+  useEffect(() => {
+    const search = symbol.trim()
+    let active = true
+
+    if (search.length < 2) {
+      setTickerOptions([])
+      setTickerSearchLoading(false)
+      setTickerSearchError('')
+      return () => {
+        active = false
+      }
+    }
+
+    setTickerOptions([])
+    setTickerSearchError('')
+    const timeout = window.setTimeout(() => {
+      setTickerSearchLoading(true)
+      instrumentsApi.searchMassiveTickers(search, 1, 10)
+        .then(response => {
+          if (active) setTickerOptions(response.data.tickers)
+        })
+        .catch(requestError => {
+          if (active) {
+            setTickerOptions([])
+            setTickerSearchError(getErrorMessage(requestError, 'Unable to search tickers.'))
+          }
+        })
+        .finally(() => {
+          if (active) setTickerSearchLoading(false)
+        })
+    }, 300)
+
+    return () => {
+      active = false
+      window.clearTimeout(timeout)
+    }
+  }, [symbol])
+
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const normalizedSymbol = symbol.trim().toUpperCase()
@@ -188,14 +230,50 @@ const OHLCViewer: React.FC = () => {
 
       <Paper component="form" onSubmit={handleSubmit} sx={{ p: 3, mb: 3, borderRadius: 2 }}>
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ md: 'center' }}>
-          <TextField
-            label="Instrument"
+          <Autocomplete<MassiveTicker, false, false, true>
+            freeSolo
+            options={tickerOptions}
             value={symbol}
-            onChange={event => setSymbol(event.target.value)}
-            placeholder="AAPL"
-            required
-            inputProps={{ 'aria-label': 'Instrument symbol', style: { textTransform: 'uppercase' } }}
-            sx={{ flex: 1, minWidth: 140 }}
+            inputValue={symbol}
+            loading={tickerSearchLoading}
+            loadingText="Searching tickers…"
+            noOptionsText={symbol.trim().length < 2 ? 'Type at least 2 characters' : 'No matching tickers'}
+            getOptionLabel={option => typeof option === 'string' ? option : option.ticker}
+            filterOptions={options => options}
+            onInputChange={(_event, value, reason) => {
+              if (reason === 'input' || reason === 'clear') setSymbol(value)
+            }}
+            onChange={(_event, value) => {
+              setSymbol(typeof value === 'string' ? value : value?.ticker ?? '')
+            }}
+            renderOption={(props, option) => (
+              <li {...props} key={option.ticker}>
+                <Box>
+                  <Typography variant="body2" fontWeight="bold">
+                    {option.ticker}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {[option.name, option.primary_exchange].filter(Boolean).join(' · ')}
+                  </Typography>
+                </Box>
+              </li>
+            )}
+            renderInput={params => (
+              <TextField
+                {...params}
+                label="Instrument"
+                placeholder="Search tickers"
+                required
+                error={Boolean(tickerSearchError)}
+                helperText={tickerSearchError || undefined}
+                inputProps={{
+                  ...params.inputProps,
+                  'aria-label': 'Instrument symbol',
+                  style: { ...params.inputProps.style, textTransform: 'uppercase' },
+                }}
+                sx={{ flex: 1, minWidth: 140 }}
+              />
+            )}
           />
           <TextField
             select
