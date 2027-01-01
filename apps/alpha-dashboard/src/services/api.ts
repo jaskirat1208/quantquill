@@ -188,6 +188,15 @@ export interface OHLCIndicators {
   macd: MACDPoint[];
 }
 
+export interface IndicatorParameters {
+  sma_period: number;
+  ema_period: number;
+  rsi_period: number;
+  macd_short_period: number;
+  macd_long_period: number;
+  macd_signal_period: number;
+}
+
 export const ohlcApi = {
   getBars: (
     symbol: string,
@@ -209,9 +218,10 @@ export const ohlcApi = {
     }),
   getIndicators: (
     bars: Array<Pick<OHLCBar, 'timestamp' | 'close'>>,
+    parameters: IndicatorParameters,
     signal?: AbortSignal
   ) =>
-    api.post<OHLCIndicators>('/api/v1/ohlc/indicators/', bars, {
+    api.post<OHLCIndicators>('/api/v1/ohlc/indicators/', { bars, parameters }, {
       signal,
     }),
 };

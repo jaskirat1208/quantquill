@@ -159,14 +159,25 @@ def calculate_macd(
 
 def calculate_technical_indicators(
     prices: Sequence[PricePoint],
+    sma_period: int = 20,
+    ema_period: int = 20,
+    rsi_period: int = 14,
+    macd_short_period: int = 12,
+    macd_long_period: int = 26,
+    macd_signal_period: int = 9,
 ) -> Dict[str, Union[List[IndicatorPoint], List[MACDPoint]]]:
     ordered_prices = sorted(prices, key=lambda point: point[0])
     if any(not math.isfinite(price) for _, price in ordered_prices):
         raise ValueError("Prices must be finite numbers.")
 
     return {
-        "sma": calculate_sma(ordered_prices),
-        "ema": calculate_ema(ordered_prices),
-        "rsi": calculate_rsi(ordered_prices),
-        "macd": calculate_macd(ordered_prices),
+        "sma": calculate_sma(ordered_prices, sma_period),
+        "ema": calculate_ema(ordered_prices, ema_period),
+        "rsi": calculate_rsi(ordered_prices, rsi_period),
+        "macd": calculate_macd(
+            ordered_prices,
+            macd_short_period,
+            macd_long_period,
+            macd_signal_period,
+        ),
     }

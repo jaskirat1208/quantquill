@@ -6,21 +6,32 @@ import {
   Box,
   Button,
   Checkbox,
+  Collapse,
   CircularProgress,
   FormControlLabel,
+  IconButton,
   MenuItem,
   Paper,
   Stack,
+  Switch,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material'
-import { Cancel, ShowChart } from '@mui/icons-material'
+import {
+  Cancel,
+  ExpandLess,
+  ExpandMore,
+  ShowChart,
+} from '@mui/icons-material'
+import { alpha } from '@mui/material/styles'
 import Highcharts from 'highcharts/highstock'
-import { HighchartsReact } from 'highcharts-react-official'
+import { HighchartsReact, type HighchartsReactRefObject } from 'highcharts-react-official'
 import {
   getApiErrorMessage,
   instrumentsApi,
   ohlcApi,
+  type IndicatorParameters,
   type MassiveTicker,
   type OHLCBar,
   type OHLCIndicators,
@@ -49,6 +60,38 @@ type IndicatorVisibility = {
   macd: boolean
 }
 
+type IndicatorParameterInputs = Record<keyof IndicatorParameters, string>
+
+const defaultIndicatorParameters: IndicatorParameters = {
+  sma_period: 20,
+  ema_period: 20,
+  rsi_period: 14,
+  macd_short_period: 12,
+  macd_long_period: 26,
+  macd_signal_period: 9,
+}
+
+const parseIndicatorParameters = (
+  inputs: IndicatorParameterInputs
+): { ok: true; value: IndicatorParameters } | { ok: false; error: string } => {
+  const parsed: IndicatorParameters = {
+    sma_period: Number(inputs.sma_period),
+    ema_period: Number(inputs.ema_period),
+    rsi_period: Number(inputs.rsi_period),
+    macd_short_period: Number(inputs.macd_short_period),
+    macd_long_period: Number(inputs.macd_long_period),
+    macd_signal_period: Number(inputs.macd_signal_period),
+  }
+  const values = Object.values(parsed)
+  if (values.some(value => !Number.isInteger(value) || value < 1 || value > 5000)) {
+    return { ok: false, error: 'Indicator periods must be whole numbers from 1 to 5000.' }
+  }
+  if (parsed.macd_short_period >= parsed.macd_long_period) {
+    return { ok: false, error: 'MACD short period must be less than its long period.' }
+  }
+  return { ok: true, value: parsed }
+}
+
 const OHLCViewer: React.FC = () => {
   const today = new Date()
   const [symbol, setSymbol] = useState('AAPL')
@@ -69,6 +112,20 @@ const OHLCViewer: React.FC = () => {
     rsi: true,
     macd: true,
   })
+  const [showIndicators, setShowIndicators] = useState(true)
+  const [chartControlsExpanded, setChartControlsExpanded] = useState(false)
+  const [indicatorPanelExpanded, setIndicatorPanelExpanded] = useState(false)
+  const [indicatorParameterInputs, setIndicatorParameterInputs] =
+    useState<IndicatorParameterInputs>({
+      sma_period: '20',
+      ema_period: '20',
+      rsi_period: '14',
+      macd_short_period: '12',
+      macd_long_period: '26',
+      macd_signal_period: '9',
+    })
+  const [appliedIndicatorParameters, setAppliedIndicatorParameters] =
+    useState(defaultIndicatorParameters)
   const [loadedQuery, setLoadedQuery] = useState<{
     symbol: string
     intervalLabel: string
@@ -81,18 +138,14 @@ const OHLCViewer: React.FC = () => {
   const [requestCancelled, setRequestCancelled] = useState(false)
   const requestController = useRef<AbortController | null>(null)
   const requestId = useRef(0)
+  const chartRef = useRef<HighchartsReactRefObject | null>(null)
   const [tickerOptions, setTickerOptions] = useState<MassiveTicker[]>([])
   const [tickerSearchLoading, setTickerSearchLoading] = useState(false)
   const [tickerSearchError, setTickerSearchError] = useState('')
+  const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight)
 
   const selectedInterval = intervals[intervalIndex]
-  const hasLowerPane = visibleIndicators.rsi || visibleIndicators.macd
-  const chartHeight = hasLowerPane ? 680 : 480
-  const pricePaneHeight = visibleIndicators.rsi && visibleIndicators.macd
-    ? '55%'
-    : hasLowerPane
-      ? '68%'
-      : '100%'
+  const chartHeight = Math.max(360, viewportHeight - 420)
   const chartOptions = useMemo<Highcharts.Options>(() => ({
     chart: {
       backgroundColor: 'transparent',
@@ -116,49 +169,41 @@ const OHLCViewer: React.FC = () => {
       {
         title: { text: 'Price (USD)', style: { color: '#64748b' } },
         top: '0%',
-        height: pricePaneHeight,
+        height: '50%',
         lineWidth: 1,
         labels: { style: { color: '#64748b' } },
         gridLineColor: '#e2e8f0',
       },
       {
         title: {
-          text: visibleIndicators.rsi ? 'RSI (14)' : undefined,
+          text: `RSI (${appliedIndicatorParameters.rsi_period})`,
           style: { color: '#64748b' },
         },
-        top: visibleIndicators.rsi
-          ? visibleIndicators.macd ? '59%' : '74%'
-          : '100%',
-        height: visibleIndicators.rsi
-          ? visibleIndicators.macd ? '18%' : '26%'
-          : '0%',
+        top: '53%',
+        height: '20%',
         offset: 0,
         min: 0,
         max: 100,
-        plotLines: visibleIndicators.rsi ? [
+        plotLines: [
           { value: 70, color: '#ef4444', width: 1, dashStyle: 'Dash' },
           { value: 30, color: '#10b981', width: 1, dashStyle: 'Dash' },
-        ] : [],
-        lineWidth: visibleIndicators.rsi ? 1 : 0,
-        labels: { enabled: visibleIndicators.rsi, style: { color: '#64748b' } },
-        gridLineWidth: visibleIndicators.rsi ? 1 : 0,
+        ],
+        lineWidth: 1,
+        labels: { style: { color: '#64748b' } },
+        gridLineWidth: 1,
         gridLineColor: '#e2e8f0',
       },
       {
         title: {
-          text: visibleIndicators.macd ? 'MACD' : undefined,
+          text: `MACD (${appliedIndicatorParameters.macd_short_period}, ${appliedIndicatorParameters.macd_long_period}, ${appliedIndicatorParameters.macd_signal_period})`,
           style: { color: '#64748b' },
         },
-        top: visibleIndicators.macd
-          ? visibleIndicators.rsi ? '81%' : '74%'
-          : '100%',
-        height: visibleIndicators.macd
-          ? visibleIndicators.rsi ? '19%' : '26%'
-          : '0%',
+        top: '77%',
+        height: '23%',
         offset: 0,
-        lineWidth: visibleIndicators.macd ? 1 : 0,
-        labels: { enabled: visibleIndicators.macd, style: { color: '#64748b' } },
-        gridLineWidth: visibleIndicators.macd ? 1 : 0,
+        lineWidth: 1,
+        labels: { style: { color: '#64748b' } },
+        gridLineWidth: 1,
         gridLineColor: '#e2e8f0',
       },
     ],
@@ -205,9 +250,9 @@ const OHLCViewer: React.FC = () => {
       },
       {
         type: 'line',
-        name: 'SMA (20)',
+        id: 'sma',
+        name: `SMA (${appliedIndicatorParameters.sma_period})`,
         data: indicators?.sma.map(point => [point.timestamp, point.value]) ?? [],
-        visible: visibleIndicators.sma,
         yAxis: 0,
         color: '#2563eb',
         lineWidth: 2,
@@ -216,9 +261,9 @@ const OHLCViewer: React.FC = () => {
       },
       {
         type: 'line',
-        name: 'EMA (20)',
+        id: 'ema',
+        name: `EMA (${appliedIndicatorParameters.ema_period})`,
         data: indicators?.ema.map(point => [point.timestamp, point.value]) ?? [],
-        visible: visibleIndicators.ema,
         yAxis: 0,
         color: '#f59e0b',
         lineWidth: 2,
@@ -227,9 +272,9 @@ const OHLCViewer: React.FC = () => {
       },
       {
         type: 'line',
-        name: 'RSI (14)',
+        id: 'rsi',
+        name: `RSI (${appliedIndicatorParameters.rsi_period})`,
         data: indicators?.rsi.map(point => [point.timestamp, point.value]) ?? [],
-        visible: visibleIndicators.rsi,
         yAxis: 1,
         color: '#8b5cf6',
         lineWidth: 2,
@@ -237,9 +282,9 @@ const OHLCViewer: React.FC = () => {
       },
       {
         type: 'line',
-        name: 'MACD',
+        id: 'macd',
+        name: `MACD (${appliedIndicatorParameters.macd_short_period}, ${appliedIndicatorParameters.macd_long_period})`,
         data: indicators?.macd.map(point => [point.timestamp, point.value]) ?? [],
-        visible: visibleIndicators.macd,
         yAxis: 2,
         color: '#0ea5e9',
         lineWidth: 2,
@@ -247,9 +292,9 @@ const OHLCViewer: React.FC = () => {
       },
       {
         type: 'line',
-        name: 'Signal (9)',
+        id: 'macd-signal',
+        name: `Signal (${appliedIndicatorParameters.macd_signal_period})`,
         data: indicators?.macd.map(point => [point.timestamp, point.signal]) ?? [],
-        visible: visibleIndicators.macd,
         yAxis: 2,
         color: '#f97316',
         lineWidth: 2,
@@ -257,21 +302,54 @@ const OHLCViewer: React.FC = () => {
       },
       {
         type: 'column',
+        id: 'macd-histogram',
         name: 'MACD Histogram',
         data: indicators?.macd.map(point => [point.timestamp, point.histogram]) ?? [],
-        visible: visibleIndicators.macd,
         yAxis: 2,
         color: '#94a3b8',
       },
     ],
   }), [
     bars,
+    appliedIndicatorParameters,
     chartHeight,
     indicators,
     loadedQuery,
-    pricePaneHeight,
-    visibleIndicators,
   ])
+
+  useEffect(() => {
+    const chart = chartRef.current?.chart
+    if (!chart) return
+
+    const visibilityById: Record<string, boolean> = {
+      sma: showIndicators && visibleIndicators.sma,
+      ema: showIndicators && visibleIndicators.ema,
+      rsi: showIndicators && visibleIndicators.rsi,
+      macd: showIndicators && visibleIndicators.macd,
+      'macd-signal': showIndicators && visibleIndicators.macd,
+      'macd-histogram': showIndicators && visibleIndicators.macd,
+    }
+
+    let visibilityChanged = false
+    chart.series.forEach(series => {
+      const id = series.options.id
+      if (typeof id !== 'string' || !(id in visibilityById)) return
+
+      const visible = visibilityById[id]
+      if (series.visible !== visible) {
+        series.setVisible(visible, false)
+        visibilityChanged = true
+      }
+    })
+
+    if (visibilityChanged) chart.redraw(false)
+  }, [bars, indicators, showIndicators, visibleIndicators])
+
+  useEffect(() => {
+    const handleResize = () => setViewportHeight(window.innerHeight)
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
+  }, [])
 
   useEffect(() => {
     const search = symbol.trim()
@@ -318,8 +396,13 @@ const OHLCViewer: React.FC = () => {
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const normalizedSymbol = symbol.trim().toUpperCase()
+    const parsedParameters = parseIndicatorParameters(indicatorParameterInputs)
     if (!normalizedSymbol) {
       setError('Enter an instrument symbol.')
+      return
+    }
+    if (!parsedParameters.ok) {
+      setIndicatorError(parsedParameters.error)
       return
     }
     if (startDate > endDate) {
@@ -359,10 +442,12 @@ const OHLCViewer: React.FC = () => {
           response.data
             .filter(bar => Number.isFinite(bar.timestamp) && Number.isFinite(bar.close))
             .map(({ timestamp, close }) => ({ timestamp, close })),
+          parsedParameters.value,
           controller.signal
         )
         if (currentRequestId !== requestId.current) return
         setIndicators(indicatorResponse.data)
+        setAppliedIndicatorParameters(parsedParameters.value)
       } catch (indicatorRequestError) {
         if (currentRequestId !== requestId.current) return
         if (axios.isCancel(indicatorRequestError)) {
@@ -394,20 +479,99 @@ const OHLCViewer: React.FC = () => {
     setRequestCancelled(true)
   }
 
+  const updateIndicatorParameter = (
+    parameter: keyof IndicatorParameterInputs,
+    value: string
+  ) => {
+    setIndicatorParameterInputs(current => ({
+      ...current,
+      [parameter]: value,
+    }))
+  }
+
+  const handleApplyIndicatorParameters = async () => {
+    if (bars.length === 0) return
+
+    const parsedParameters = parseIndicatorParameters(indicatorParameterInputs)
+    if (!parsedParameters.ok) {
+      setIndicatorError(parsedParameters.error)
+      return
+    }
+
+    setLoading(true)
+    setIndicatorError('')
+    setRequestCancelled(false)
+    const controller = new AbortController()
+    const currentRequestId = ++requestId.current
+    requestController.current = controller
+    try {
+      const response = await ohlcApi.getIndicators(
+        bars
+          .filter(bar => Number.isFinite(bar.timestamp) && Number.isFinite(bar.close))
+          .map(({ timestamp, close }) => ({ timestamp, close })),
+        parsedParameters.value,
+        controller.signal
+      )
+      if (currentRequestId !== requestId.current) return
+      setIndicators(response.data)
+      setAppliedIndicatorParameters(parsedParameters.value)
+    } catch (requestError) {
+      if (currentRequestId !== requestId.current) return
+      if (axios.isCancel(requestError)) {
+        setRequestCancelled(true)
+      } else {
+        setIndicatorError(getApiErrorMessage(requestError, 'Unable to calculate indicators.'))
+      }
+    } finally {
+      if (currentRequestId === requestId.current) {
+        requestController.current = null
+        setLoading(false)
+      }
+    }
+  }
+
   return (
     <Box sx={{ width: '100%' }}>
-      <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 1 }}>
-        <ShowChart color="primary" />
-        <Typography variant="h4" fontWeight="bold">
-          OHLC Viewer
-        </Typography>
+      <Stack
+        direction="row"
+        spacing={1.5}
+        alignItems="center"
+        justifyContent="space-between"
+        sx={{ mb: 1 }}
+      >
+        <Stack direction="row" spacing={1.5} alignItems="center">
+          <ShowChart color="primary" />
+          <Typography variant="h4" fontWeight="bold">
+            OHLC Viewer
+          </Typography>
+        </Stack>
       </Stack>
       <Typography color="text.secondary" sx={{ mb: 3 }}>
         Explore historical prices with candlestick charts and SMA, EMA, RSI, and MACD indicators.
       </Typography>
 
-      <Paper component="form" onSubmit={handleSubmit} sx={{ p: 3, mb: 3, borderRadius: 2 }}>
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ md: 'center' }}>
+      <Paper
+        component="form"
+        onSubmit={handleSubmit}
+        sx={{ p: { xs: 1.5, sm: 2 }, mb: 1.5, borderRadius: 2 }}
+      >
+        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
+          <Typography variant="subtitle1" fontWeight="bold">
+            Chart controls
+          </Typography>
+          <Tooltip title={chartControlsExpanded ? 'Collapse chart controls' : 'Expand chart controls'}>
+            <IconButton
+              size="small"
+              onClick={() => setChartControlsExpanded(expanded => !expanded)}
+              aria-label={chartControlsExpanded ? 'Collapse chart controls' : 'Expand chart controls'}
+              aria-expanded={chartControlsExpanded}
+            >
+              {chartControlsExpanded ? <ExpandLess /> : <ExpandMore />}
+            </IconButton>
+          </Tooltip>
+        </Stack>
+        <Collapse in={chartControlsExpanded}>
+          <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ md: 'center' }}>
           <Autocomplete<MassiveTicker, false, false, true>
             freeSolo
             options={tickerOptions}
@@ -504,35 +668,84 @@ const OHLCViewer: React.FC = () => {
               Cancel
             </Button>
           )}
-        </Stack>
+          </Stack>
+        </Collapse>
         {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
         {requestCancelled && <Alert severity="info" sx={{ mt: 2 }}>Market data request cancelled.</Alert>}
       </Paper>
 
-      <Paper sx={{ p: { xs: 1, sm: 2 }, borderRadius: 2, minHeight: 300 }}>
+      <Paper sx={{ p: { xs: 1, sm: 2 }, borderRadius: 2, minHeight: 0 }}>
         {bars.length > 0 ? (
           <>
-            <Stack direction="row" spacing={2} sx={{ px: 2, pt: 1 }}>
+            <Stack direction="row" spacing={2} alignItems="center" sx={{ px: 2, pt: 1 }}>
               <Typography variant="body2" color="text.secondary">
                 {bars.length.toLocaleString()} candles
               </Typography>
               <Typography variant="body2" color="text.secondary">
                 {loadedQuery?.startDate} — {loadedQuery?.endDate}
               </Typography>
+              <Box sx={{ flexGrow: 1 }} />
             </Stack>
-            <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ mt: 1 }}>
+            <Box sx={{ position: 'relative', width: '100%', mt: 1 }}>
               <Paper
                 variant="outlined"
-                sx={{
-                  p: 2,
-                  width: { xs: '100%', md: 180 },
-                  flexShrink: 0,
-                  alignSelf: { md: 'flex-start' },
-                }}
+                sx={theme => ({
+                  position: 'absolute',
+                  top: 12,
+                  left: 12,
+                  zIndex: 3,
+                  p: 1.5,
+                  width: {
+                    xs: indicatorPanelExpanded ? 'min(280px, calc(100% - 24px))' : 230,
+                    sm: indicatorPanelExpanded ? 280 : 230,
+                  },
+                  maxHeight: 'calc(100% - 24px)',
+                  overflowY: 'auto',
+                  bgcolor: alpha(theme.palette.background.paper, 0.84),
+                  backdropFilter: 'blur(8px)',
+                  borderColor: 'divider',
+                  boxShadow: theme.shadows[6],
+                  borderRadius: 2,
+                })}
               >
-                <Typography variant="subtitle2" fontWeight="bold" sx={{ mb: 1 }}>
-                  Indicators
-                </Typography>
+                <Stack direction="row" alignItems="center" justifyContent="space-between">
+                  <Typography variant="subtitle2" fontWeight="bold">
+                    Indicators
+                  </Typography>
+                  <FormControlLabel
+                    sx={{ m: 0, mr: 0.5 }}
+                    control={
+                      <Switch
+                        checked={showIndicators}
+                        disabled={loading}
+                        onChange={event => {
+                          const checked = event.target.checked
+                          setShowIndicators(checked)
+                          if (checked && !indicators) {
+                            void handleApplyIndicatorParameters()
+                          }
+                        }}
+                        inputProps={{ 'aria-label': 'Show technical indicators' }}
+                        size="small"
+                      />
+                    }
+                    label={<Typography variant="caption">Show</Typography>}
+                  />
+                  <Tooltip title={indicatorPanelExpanded ? 'Collapse indicator controls' : 'Expand indicator controls'}>
+                    <IconButton
+                      size="small"
+                      onClick={() => setIndicatorPanelExpanded(expanded => !expanded)}
+                      aria-label={indicatorPanelExpanded ? 'Collapse indicator controls' : 'Expand indicator controls'}
+                      aria-expanded={indicatorPanelExpanded}
+                    >
+                      {indicatorPanelExpanded
+                        ? <ExpandLess />
+                        : <ExpandMore />}
+                    </IconButton>
+                  </Tooltip>
+                </Stack>
+                <Collapse in={indicatorPanelExpanded}>
+                  <Box sx={{ pt: 1 }}>
                 <FormControlLabel
                   control={
                     <Checkbox
@@ -545,7 +758,17 @@ const OHLCViewer: React.FC = () => {
                       sx={{ color: '#2563eb', '&.Mui-checked': { color: '#2563eb' } }}
                     />
                   }
-                  label={<Typography variant="body2">SMA (20)</Typography>}
+                  label={<Typography variant="body2">SMA</Typography>}
+                />
+                <TextField
+                  fullWidth
+                  size="small"
+                  label="Period"
+                  type="number"
+                  value={indicatorParameterInputs.sma_period}
+                  onChange={event => updateIndicatorParameter('sma_period', event.target.value)}
+                  inputProps={{ min: 1, max: 5000, step: 1 }}
+                  sx={{ mb: 1.5 }}
                 />
                 <FormControlLabel
                   control={
@@ -559,7 +782,17 @@ const OHLCViewer: React.FC = () => {
                       sx={{ color: '#f59e0b', '&.Mui-checked': { color: '#f59e0b' } }}
                     />
                   }
-                  label={<Typography variant="body2">EMA (20)</Typography>}
+                  label={<Typography variant="body2">EMA</Typography>}
+                />
+                <TextField
+                  fullWidth
+                  size="small"
+                  label="Period"
+                  type="number"
+                  value={indicatorParameterInputs.ema_period}
+                  onChange={event => updateIndicatorParameter('ema_period', event.target.value)}
+                  inputProps={{ min: 1, max: 5000, step: 1 }}
+                  sx={{ mb: 1.5 }}
                 />
                 <FormControlLabel
                   control={
@@ -573,7 +806,17 @@ const OHLCViewer: React.FC = () => {
                       sx={{ color: '#8b5cf6', '&.Mui-checked': { color: '#8b5cf6' } }}
                     />
                   }
-                  label={<Typography variant="body2">RSI (14)</Typography>}
+                  label={<Typography variant="body2">RSI</Typography>}
+                />
+                <TextField
+                  fullWidth
+                  size="small"
+                  label="Period"
+                  type="number"
+                  value={indicatorParameterInputs.rsi_period}
+                  onChange={event => updateIndicatorParameter('rsi_period', event.target.value)}
+                  inputProps={{ min: 1, max: 5000, step: 1 }}
+                  sx={{ mb: 1.5 }}
                 />
                 <FormControlLabel
                   control={
@@ -587,11 +830,51 @@ const OHLCViewer: React.FC = () => {
                       sx={{ color: '#0ea5e9', '&.Mui-checked': { color: '#0ea5e9' } }}
                     />
                   }
-                  label={<Typography variant="body2">MACD (12, 26, 9)</Typography>}
+                  label={<Typography variant="body2">MACD</Typography>}
                 />
+                <Stack direction="row" spacing={0.75} sx={{ mb: 1.5 }}>
+                  <TextField
+                    fullWidth
+                    size="small"
+                    label="Fast"
+                    type="number"
+                    value={indicatorParameterInputs.macd_short_period}
+                    onChange={event => updateIndicatorParameter('macd_short_period', event.target.value)}
+                    inputProps={{ min: 1, max: 5000, step: 1 }}
+                  />
+                  <TextField
+                    fullWidth
+                    size="small"
+                    label="Slow"
+                    type="number"
+                    value={indicatorParameterInputs.macd_long_period}
+                    onChange={event => updateIndicatorParameter('macd_long_period', event.target.value)}
+                    inputProps={{ min: 1, max: 5000, step: 1 }}
+                  />
+                  <TextField
+                    fullWidth
+                    size="small"
+                    label="Signal"
+                    type="number"
+                    value={indicatorParameterInputs.macd_signal_period}
+                    onChange={event => updateIndicatorParameter('macd_signal_period', event.target.value)}
+                    inputProps={{ min: 1, max: 5000, step: 1 }}
+                  />
+                </Stack>
+                <Button
+                  fullWidth
+                  variant="outlined"
+                  disabled={loading || bars.length === 0}
+                  onClick={() => void handleApplyIndicatorParameters()}
+                >
+                  Apply parameters
+                </Button>
+                  </Box>
+                </Collapse>
               </Paper>
-              <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+              <Box sx={{ width: '100%', minWidth: 0 }}>
                 <HighchartsReact
+                  ref={chartRef}
                   highcharts={Highcharts}
                   constructorType="stockChart"
                   options={chartOptions}
@@ -603,7 +886,7 @@ const OHLCViewer: React.FC = () => {
                   </Typography>
                 )}
               </Box>
-            </Stack>
+            </Box>
           </>
         ) : (
           <Stack alignItems="center" justifyContent="center" sx={{ minHeight: 280, textAlign: 'center' }}>
