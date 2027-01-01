@@ -18,7 +18,12 @@ def test_local_indicator_route_uses_candles_without_massive_indicator_calls(monk
 
     monkeypatch.setattr(ohlc_charts, "get_api_client", fail_if_massive_client_is_used)
     bars = [
-        IndicatorBar(timestamp=index, close=float(index))
+        IndicatorBar(
+            timestamp=index,
+            high=float(index) + 1,
+            low=float(index) - 1,
+            close=float(index),
+        )
         for index in range(1, 31)
     ]
 
@@ -38,12 +43,27 @@ def test_local_indicator_route_uses_candles_without_massive_indicator_calls(monk
         )
     )
 
-    assert set(result) == {"sma", "ema", "rsi", "macd"}
+    assert set(result) == {
+        "sma",
+        "ema",
+        "rsi",
+        "macd",
+        "standard_deviation",
+        "sigma_1",
+        "sigma_2",
+        "atr",
+        "keltner",
+    }
     assert len(result["sma"]) == 26
     assert result["sma"][0] == {"timestamp": 5, "value": 3.0}
     assert result["ema"][0] == {"timestamp": 3, "value": 2.0}
     assert result["rsi"][0] == {"timestamp": 3, "value": 100.0}
     assert result["macd"][0]["timestamp"] == 4
+    assert result["standard_deviation"][0] == {
+        "timestamp": 5,
+        "value": 1.4142135623730951,
+    }
+    assert result["atr"][0] == {"timestamp": 14, "value": 2.0}
 
 
 def test_ohlc_route_rejects_unsupported_interval(monkeypatch):

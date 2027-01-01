@@ -14,12 +14,16 @@ from alpha_server.technical_indicators import calculate_technical_indicators
 
 class IndicatorBar(BaseModel):
     timestamp: int
+    high: float
+    low: float
     close: float
 
 
 class IndicatorParameters(BaseModel):
     sma_period: int = Field(20, ge=1, le=5000)
     ema_period: int = Field(20, ge=1, le=5000)
+    atr_period: int = Field(14, ge=1, le=5000)
+    keltner_atr_multiplier: float = Field(2.0, gt=0, le=10)
     rsi_period: int = Field(14, ge=1, le=5000)
     macd_short_period: int = Field(12, ge=1, le=5000)
     macd_long_period: int = Field(26, ge=1, le=5000)
@@ -77,16 +81,23 @@ class OHLCChartsRouter:
 
     async def get_indicators(self, request: IndicatorCalculationRequest):
         prices = [(bar.timestamp, bar.close) for bar in request.bars]
+        candles = [
+            (bar.timestamp, bar.high, bar.low, bar.close)
+            for bar in request.bars
+        ]
         parameters = request.parameters
         try:
             return calculate_technical_indicators(
                 prices,
+                candles=candles,
                 sma_period=parameters.sma_period,
                 ema_period=parameters.ema_period,
                 rsi_period=parameters.rsi_period,
                 macd_short_period=parameters.macd_short_period,
                 macd_long_period=parameters.macd_long_period,
                 macd_signal_period=parameters.macd_signal_period,
+                atr_period=parameters.atr_period,
+                keltner_atr_multiplier=parameters.keltner_atr_multiplier,
             )
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error

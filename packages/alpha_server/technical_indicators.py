@@ -3,11 +3,18 @@ from typing import Dict, List, Optional, Sequence, Tuple, TypedDict, Union
 
 
 PricePoint = Tuple[int, float]
+CandlePoint = Tuple[int, float, float, float]
 
 
 class IndicatorPoint(TypedDict):
     timestamp: int
     value: float
+
+
+class RangePoint(TypedDict):
+    timestamp: int
+    lower: float
+    upper: float
 
 
 class MACDPoint(IndicatorPoint):
@@ -157,19 +164,138 @@ def calculate_macd(
     return result
 
 
+def calculate_standard_deviation_bands(
+    prices: Sequence[PricePoint],
+    period: int = 20,
+) -> Tuple[List[IndicatorPoint], List[RangePoint], List[RangePoint]]:
+    if period < 1:
+        raise ValueError("Indicator period must be positive.")
+
+    standard_deviation = []
+    one_sigma = []
+    two_sigma = []
+    for index in range(period - 1, len(prices)):
+        window = [price for _, price in prices[index - period + 1:index + 1]]
+        mean = sum(window) / period
+        deviation = math.sqrt(
+            sum((price - mean) ** 2 for price in window) / period
+        )
+        timestamp = prices[index][0]
+        standard_deviation.append({
+            "timestamp": timestamp,
+            "value": deviation,
+        })
+        one_sigma.append({
+            "timestamp": timestamp,
+            "lower": mean - deviation,
+            "upper": mean + deviation,
+        })
+        two_sigma.append({
+            "timestamp": timestamp,
+            "lower": mean - 2 * deviation,
+            "upper": mean + 2 * deviation,
+        })
+
+    return standard_deviation, one_sigma, two_sigma
+
+
+def calculate_atr(
+    candles: Sequence[CandlePoint],
+    period: int = 14,
+) -> List[IndicatorPoint]:
+    if period < 1:
+        raise ValueError("Indicator period must be positive.")
+    if len(candles) < period:
+        return []
+
+    true_ranges = []
+    for index, (_, high, low, close) in enumerate(candles):
+        if index == 0:
+            true_range = high - low
+        else:
+            previous_close = candles[index - 1][3]
+            true_range = max(
+                high - low,
+                abs(high - previous_close),
+                abs(low - previous_close),
+            )
+        true_ranges.append(true_range)
+
+    average_true_range = sum(true_ranges[:period]) / period
+    result = [{
+        "timestamp": candles[period - 1][0],
+        "value": average_true_range,
+    }]
+    for index in range(period, len(candles)):
+        average_true_range = (
+            average_true_range * (period - 1) + true_ranges[index]
+        ) / period
+        result.append({
+            "timestamp": candles[index][0],
+            "value": average_true_range,
+        })
+
+    return result
+
+
+def calculate_keltner_channels(
+    prices: Sequence[PricePoint],
+    candles: Sequence[CandlePoint],
+    ema_period: int = 20,
+    atr_period: int = 14,
+    atr_multiplier: float = 2.0,
+) -> List[RangePoint]:
+    if not math.isfinite(atr_multiplier) or atr_multiplier <= 0:
+        raise ValueError("Keltner ATR multiplier must be a positive finite number.")
+
+    ema_by_timestamp = {
+        point["timestamp"]: point["value"]
+        for point in calculate_ema(prices, ema_period)
+    }
+    atr_by_timestamp = {
+        point["timestamp"]: point["value"]
+        for point in calculate_atr(candles, atr_period)
+    }
+
+    return [
+        {
+            "timestamp": timestamp,
+            "lower": ema - atr_multiplier * atr_by_timestamp[timestamp],
+            "upper": ema + atr_multiplier * atr_by_timestamp[timestamp],
+        }
+        for timestamp, ema in ema_by_timestamp.items()
+        if timestamp in atr_by_timestamp
+    ]
+
+
 def calculate_technical_indicators(
     prices: Sequence[PricePoint],
+    candles: Sequence[CandlePoint] = (),
     sma_period: int = 20,
     ema_period: int = 20,
+    atr_period: int = 14,
+    keltner_atr_multiplier: float = 2.0,
     rsi_period: int = 14,
     macd_short_period: int = 12,
     macd_long_period: int = 26,
     macd_signal_period: int = 9,
-) -> Dict[str, Union[List[IndicatorPoint], List[MACDPoint]]]:
+) -> Dict[str, Union[List[IndicatorPoint], List[MACDPoint], List[RangePoint]]]:
     ordered_prices = sorted(prices, key=lambda point: point[0])
     if any(not math.isfinite(price) for _, price in ordered_prices):
         raise ValueError("Prices must be finite numbers.")
+    ordered_candles = sorted(candles, key=lambda candle: candle[0])
+    if any(
+        not all(math.isfinite(value) for value in candle[1:])
+        or candle[1] < candle[2]
+        for candle in ordered_candles
+    ):
+        raise ValueError("Candle highs and lows must be finite and high must be >= low.")
 
+    standard_deviation, one_sigma, two_sigma = calculate_standard_deviation_bands(
+        ordered_prices,
+        sma_period,
+    )
+    atr = calculate_atr(ordered_candles, atr_period)
     return {
         "sma": calculate_sma(ordered_prices, sma_period),
         "ema": calculate_ema(ordered_prices, ema_period),
@@ -179,5 +305,16 @@ def calculate_technical_indicators(
             macd_short_period,
             macd_long_period,
             macd_signal_period,
+        ),
+        "standard_deviation": standard_deviation,
+        "sigma_1": one_sigma,
+        "sigma_2": two_sigma,
+        "atr": atr,
+        "keltner": calculate_keltner_channels(
+            ordered_prices,
+            ordered_candles,
+            ema_period=ema_period,
+            atr_period=atr_period,
+            atr_multiplier=keltner_atr_multiplier,
         ),
     }

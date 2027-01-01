@@ -26,6 +26,7 @@ import {
 } from '@mui/icons-material'
 import { alpha } from '@mui/material/styles'
 import Highcharts from 'highcharts/highstock'
+import 'highcharts/highcharts-more'
 import { HighchartsReact, type HighchartsReactRefObject } from 'highcharts-react-official'
 import {
   getApiErrorMessage,
@@ -58,6 +59,11 @@ type IndicatorVisibility = {
   ema: boolean
   rsi: boolean
   macd: boolean
+  standardDeviation: boolean
+  sigma1: boolean
+  sigma2: boolean
+  atr: boolean
+  keltner: boolean
 }
 
 type IndicatorParameterInputs = Record<keyof IndicatorParameters, string>
@@ -65,6 +71,8 @@ type IndicatorParameterInputs = Record<keyof IndicatorParameters, string>
 const defaultIndicatorParameters: IndicatorParameters = {
   sma_period: 20,
   ema_period: 20,
+  atr_period: 14,
+  keltner_atr_multiplier: 2,
   rsi_period: 14,
   macd_short_period: 12,
   macd_long_period: 26,
@@ -77,19 +85,45 @@ const parseIndicatorParameters = (
   const parsed: IndicatorParameters = {
     sma_period: Number(inputs.sma_period),
     ema_period: Number(inputs.ema_period),
+    atr_period: Number(inputs.atr_period),
+    keltner_atr_multiplier: Number(inputs.keltner_atr_multiplier),
     rsi_period: Number(inputs.rsi_period),
     macd_short_period: Number(inputs.macd_short_period),
     macd_long_period: Number(inputs.macd_long_period),
     macd_signal_period: Number(inputs.macd_signal_period),
   }
-  const values = Object.values(parsed)
+  const { keltner_atr_multiplier: keltnerMultiplier, ...periods } = parsed
+  const values = Object.values(periods)
   if (values.some(value => !Number.isInteger(value) || value < 1 || value > 5000)) {
     return { ok: false, error: 'Indicator periods must be whole numbers from 1 to 5000.' }
+  }
+  if (!Number.isFinite(keltnerMultiplier) || keltnerMultiplier <= 0 || keltnerMultiplier > 10) {
+    return { ok: false, error: 'Keltner ATR multiplier must be greater than 0 and no more than 10.' }
   }
   if (parsed.macd_short_period >= parsed.macd_long_period) {
     return { ok: false, error: 'MACD short period must be less than its long period.' }
   }
   return { ok: true, value: parsed }
+}
+
+const requiredIndicatorKeys = [
+  'sma',
+  'ema',
+  'rsi',
+  'macd',
+  'standard_deviation',
+  'sigma_1',
+  'sigma_2',
+  'atr',
+  'keltner',
+] as const
+
+const isCompleteIndicatorResponse = (value: unknown): value is OHLCIndicators => {
+  if (typeof value !== 'object' || value === null) return false
+  return requiredIndicatorKeys.every(key => {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    return descriptor !== undefined && Array.isArray(descriptor.value)
+  })
 }
 
 const OHLCViewer: React.FC = () => {
@@ -111,6 +145,11 @@ const OHLCViewer: React.FC = () => {
     ema: true,
     rsi: true,
     macd: true,
+    standardDeviation: true,
+    sigma1: true,
+    sigma2: true,
+    atr: true,
+    keltner: true,
   })
   const [showIndicators, setShowIndicators] = useState(true)
   const [chartControlsExpanded, setChartControlsExpanded] = useState(false)
@@ -119,6 +158,8 @@ const OHLCViewer: React.FC = () => {
     useState<IndicatorParameterInputs>({
       sma_period: '20',
       ema_period: '20',
+      atr_period: '14',
+      keltner_atr_multiplier: '2',
       rsi_period: '14',
       macd_short_period: '12',
       macd_long_period: '26',
@@ -145,7 +186,7 @@ const OHLCViewer: React.FC = () => {
   const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight)
 
   const selectedInterval = intervals[intervalIndex]
-  const chartHeight = Math.max(360, viewportHeight - 420)
+  const chartHeight = Math.max(500, viewportHeight - 300)
   const chartOptions = useMemo<Highcharts.Options>(() => ({
     chart: {
       backgroundColor: 'transparent',
@@ -169,7 +210,7 @@ const OHLCViewer: React.FC = () => {
       {
         title: { text: 'Price (USD)', style: { color: '#64748b' } },
         top: '0%',
-        height: '50%',
+        height: '42%',
         lineWidth: 1,
         labels: { style: { color: '#64748b' } },
         gridLineColor: '#e2e8f0',
@@ -179,8 +220,8 @@ const OHLCViewer: React.FC = () => {
           text: `RSI (${appliedIndicatorParameters.rsi_period})`,
           style: { color: '#64748b' },
         },
-        top: '53%',
-        height: '20%',
+        top: '44%',
+        height: '12%',
         offset: 0,
         min: 0,
         max: 100,
@@ -198,9 +239,37 @@ const OHLCViewer: React.FC = () => {
           text: `MACD (${appliedIndicatorParameters.macd_short_period}, ${appliedIndicatorParameters.macd_long_period}, ${appliedIndicatorParameters.macd_signal_period})`,
           style: { color: '#64748b' },
         },
-        top: '77%',
-        height: '23%',
+        top: '58%',
+        height: '14%',
         offset: 0,
+        lineWidth: 1,
+        labels: { style: { color: '#64748b' } },
+        gridLineWidth: 1,
+        gridLineColor: '#e2e8f0',
+      },
+      {
+        title: {
+          text: 'Standard deviation ($)',
+          style: { color: '#64748b' },
+        },
+        top: '74%',
+        height: '12%',
+        offset: 0,
+        min: 0,
+        lineWidth: 1,
+        labels: { style: { color: '#64748b' } },
+        gridLineWidth: 1,
+        gridLineColor: '#e2e8f0',
+      },
+      {
+        title: {
+          text: `ATR (${appliedIndicatorParameters.atr_period})`,
+          style: { color: '#64748b' },
+        },
+        top: '88%',
+        height: '12%',
+        offset: 0,
+        min: 0,
         lineWidth: 1,
         labels: { style: { color: '#64748b' } },
         gridLineWidth: 1,
@@ -227,6 +296,45 @@ const OHLCViewer: React.FC = () => {
       },
     },
     series: [
+      {
+        type: 'arearange',
+        id: 'sigma-2',
+        name: `±2σ / Bollinger (${appliedIndicatorParameters.sma_period}, 2)`,
+        data: indicators?.sigma_2?.map(point => [point.timestamp, point.lower, point.upper]) ?? [],
+        yAxis: 0,
+        color: '#fde68a',
+        lineColor: '#fcd34d',
+        fillOpacity: 0.16,
+        lineWidth: 1,
+        zIndex: 0,
+        marker: { enabled: false },
+      },
+      {
+        type: 'arearange',
+        id: 'keltner',
+        name: `Keltner (${appliedIndicatorParameters.ema_period}, ${appliedIndicatorParameters.atr_period} × ${appliedIndicatorParameters.keltner_atr_multiplier})`,
+        data: indicators?.keltner?.map(point => [point.timestamp, point.lower, point.upper]) ?? [],
+        yAxis: 0,
+        color: '#f97316',
+        fillOpacity: 0.1,
+        lineWidth: 0,
+        zIndex: 1,
+        marker: { enabled: false },
+      },
+      {
+        type: 'arearange',
+        id: 'sigma-1',
+        name: `±1σ (${appliedIndicatorParameters.sma_period})`,
+        data: indicators?.sigma_1?.map(point => [point.timestamp, point.lower, point.upper]) ?? [],
+        yAxis: 0,
+        color: '#d97706',
+        lineColor: '#b45309',
+        fillOpacity: 0.28,
+        lineWidth: 1,
+        lineWidth: 0,
+        zIndex: 2,
+        marker: { enabled: false },
+      },
       {
         type: 'candlestick',
         name: loadedQuery?.symbol ?? '',
@@ -308,6 +416,26 @@ const OHLCViewer: React.FC = () => {
         yAxis: 2,
         color: '#94a3b8',
       },
+      {
+        type: 'line',
+        id: 'standard-deviation',
+        name: `Standard deviation (${appliedIndicatorParameters.sma_period})`,
+        data: indicators?.standard_deviation?.map(point => [point.timestamp, point.value]) ?? [],
+        yAxis: 3,
+        color: '#2563eb',
+        lineWidth: 2,
+        marker: { enabled: false },
+      },
+      {
+        type: 'line',
+        id: 'atr',
+        name: `ATR (${appliedIndicatorParameters.atr_period})`,
+        data: indicators?.atr?.map(point => [point.timestamp, point.value]) ?? [],
+        yAxis: 4,
+        color: '#f97316',
+        lineWidth: 2,
+        marker: { enabled: false },
+      },
     ],
   }), [
     bars,
@@ -328,6 +456,11 @@ const OHLCViewer: React.FC = () => {
       macd: showIndicators && visibleIndicators.macd,
       'macd-signal': showIndicators && visibleIndicators.macd,
       'macd-histogram': showIndicators && visibleIndicators.macd,
+      'standard-deviation': showIndicators && visibleIndicators.standardDeviation,
+      'sigma-1': showIndicators && visibleIndicators.sigma1,
+      'sigma-2': showIndicators && visibleIndicators.sigma2,
+      atr: showIndicators && visibleIndicators.atr,
+      keltner: showIndicators && visibleIndicators.keltner,
     }
 
     let visibilityChanged = false
@@ -440,12 +573,25 @@ const OHLCViewer: React.FC = () => {
       try {
         const indicatorResponse = await ohlcApi.getIndicators(
           response.data
-            .filter(bar => Number.isFinite(bar.timestamp) && Number.isFinite(bar.close))
-            .map(({ timestamp, close }) => ({ timestamp, close })),
+            .filter(bar =>
+              Number.isFinite(bar.timestamp) &&
+              Number.isFinite(bar.high) &&
+              Number.isFinite(bar.low) &&
+              Number.isFinite(bar.close)
+            )
+            .map(({ timestamp, high, low, close }) => ({
+              timestamp,
+              high,
+              low,
+              close,
+            })),
           parsedParameters.value,
           controller.signal
         )
         if (currentRequestId !== requestId.current) return
+        if (!isCompleteIndicatorResponse(indicatorResponse.data)) {
+          throw new Error('Indicator service response is incomplete. Restart the alpha server to load the new indicator calculations.')
+        }
         setIndicators(indicatorResponse.data)
         setAppliedIndicatorParameters(parsedParameters.value)
       } catch (indicatorRequestError) {
@@ -507,12 +653,25 @@ const OHLCViewer: React.FC = () => {
     try {
       const response = await ohlcApi.getIndicators(
         bars
-          .filter(bar => Number.isFinite(bar.timestamp) && Number.isFinite(bar.close))
-          .map(({ timestamp, close }) => ({ timestamp, close })),
+          .filter(bar =>
+            Number.isFinite(bar.timestamp) &&
+            Number.isFinite(bar.high) &&
+            Number.isFinite(bar.low) &&
+            Number.isFinite(bar.close)
+          )
+          .map(({ timestamp, high, low, close }) => ({
+            timestamp,
+            high,
+            low,
+            close,
+          })),
         parsedParameters.value,
         controller.signal
       )
       if (currentRequestId !== requestId.current) return
+      if (!isCompleteIndicatorResponse(response.data)) {
+        throw new Error('Indicator service response is incomplete. Restart the alpha server to load the new indicator calculations.')
+      }
       setIndicators(response.data)
       setAppliedIndicatorParameters(parsedParameters.value)
     } catch (requestError) {
@@ -547,7 +706,7 @@ const OHLCViewer: React.FC = () => {
         </Stack>
       </Stack>
       <Typography color="text.secondary" sx={{ mb: 3 }}>
-        Explore historical prices with candlestick charts and SMA, EMA, RSI, and MACD indicators.
+        Explore price, momentum, and volatility with candlesticks, moving averages, RSI, MACD, sigma bands, ATR, and Keltner Channels.
       </Typography>
 
       <Paper
@@ -861,6 +1020,102 @@ const OHLCViewer: React.FC = () => {
                     inputProps={{ min: 1, max: 5000, step: 1 }}
                   />
                 </Stack>
+                <Typography variant="caption" color="text.secondary">
+                  Sigma bands use the SMA period above; ±2σ is the standard Bollinger band.
+                </Typography>
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      size="small"
+                      checked={visibleIndicators.standardDeviation}
+                      onChange={event => setVisibleIndicators(current => ({
+                        ...current,
+                        standardDeviation: event.target.checked,
+                      }))}
+                      sx={{ color: '#2563eb', '&.Mui-checked': { color: '#2563eb' } }}
+                    />
+                  }
+                  label={<Typography variant="body2">Standard deviation</Typography>}
+                />
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      size="small"
+                      checked={visibleIndicators.sigma1}
+                      onChange={event => setVisibleIndicators(current => ({
+                        ...current,
+                        sigma1: event.target.checked,
+                      }))}
+                      sx={{ color: '#2563eb', '&.Mui-checked': { color: '#2563eb' } }}
+                    />
+                  }
+                  label={<Typography variant="body2">Mean ±1σ cloud</Typography>}
+                />
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      size="small"
+                      checked={visibleIndicators.sigma2}
+                      onChange={event => setVisibleIndicators(current => ({
+                        ...current,
+                        sigma2: event.target.checked,
+                      }))}
+                      sx={{ color: '#60a5fa', '&.Mui-checked': { color: '#60a5fa' } }}
+                    />
+                  }
+                  label={<Typography variant="body2">Mean ±2σ / Bollinger</Typography>}
+                />
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      size="small"
+                      checked={visibleIndicators.atr}
+                      onChange={event => setVisibleIndicators(current => ({
+                        ...current,
+                        atr: event.target.checked,
+                      }))}
+                      sx={{ color: '#f97316', '&.Mui-checked': { color: '#f97316' } }}
+                    />
+                  }
+                  label={<Typography variant="body2">ATR</Typography>}
+                />
+                <TextField
+                  fullWidth
+                  size="small"
+                  label="ATR period"
+                  type="number"
+                  value={indicatorParameterInputs.atr_period}
+                  onChange={event => updateIndicatorParameter('atr_period', event.target.value)}
+                  inputProps={{ min: 1, max: 5000, step: 1 }}
+                  sx={{ mb: 1.5 }}
+                />
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      size="small"
+                      checked={visibleIndicators.keltner}
+                      onChange={event => setVisibleIndicators(current => ({
+                        ...current,
+                        keltner: event.target.checked,
+                      }))}
+                      sx={{ color: '#f97316', '&.Mui-checked': { color: '#f97316' } }}
+                    />
+                  }
+                  label={<Typography variant="body2">Keltner Channel</Typography>}
+                />
+                <TextField
+                  fullWidth
+                  size="small"
+                  label="Keltner ATR multiplier"
+                  type="number"
+                  value={indicatorParameterInputs.keltner_atr_multiplier}
+                  onChange={event => updateIndicatorParameter(
+                    'keltner_atr_multiplier',
+                    event.target.value
+                  )}
+                  inputProps={{ min: 0.1, max: 10, step: 0.1 }}
+                  sx={{ mb: 1.5 }}
+                />
                 <Button
                   fullWidth
                   variant="outlined"
