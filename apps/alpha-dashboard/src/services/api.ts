@@ -186,11 +186,24 @@ export interface OHLCIndicators {
   ema: IndicatorPoint[];
   rsi: IndicatorPoint[];
   macd: MACDPoint[];
+  standard_deviation: IndicatorPoint[];
+  sigma_1: IndicatorRangePoint[];
+  sigma_2: IndicatorRangePoint[];
+  atr: IndicatorPoint[];
+  keltner: IndicatorRangePoint[];
+}
+
+export interface IndicatorRangePoint {
+  timestamp: number;
+  lower: number;
+  upper: number;
 }
 
 export interface IndicatorParameters {
   sma_period: number;
   ema_period: number;
+  atr_period: number;
+  keltner_atr_multiplier: number;
   rsi_period: number;
   macd_short_period: number;
   macd_long_period: number;
@@ -217,7 +230,7 @@ export const ohlcApi = {
       },
     }),
   getIndicators: (
-    bars: Array<Pick<OHLCBar, 'timestamp' | 'close'>>,
+    bars: Array<Pick<OHLCBar, 'timestamp' | 'high' | 'low' | 'close'>>,
     parameters: IndicatorParameters,
     signal?: AbortSignal
   ) =>
