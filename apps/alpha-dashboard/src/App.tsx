@@ -55,6 +55,8 @@ const AppContent: React.FC = () => {
   const navigate = useNavigate()
   const location = useLocation()
   const [isDarkMode, setIsDarkMode] = useState<boolean>(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const isHomePage = location.pathname === '/'
 
   // Map URL paths to active tabs
   const getActiveTabFromPath = (path: string): string => {
@@ -101,14 +103,33 @@ const AppContent: React.FC = () => {
     <ThemeProvider theme={isDarkMode ? darkTheme : lightTheme}>
       <CssBaseline />
       <Box sx={{ display: 'flex', height: '100vh', bgcolor: 'background.default' }}>
-        <Sidebar activeTab={activeTab} setActiveTab={handleTabChange} />
-      
-      <Box component="main" sx={{ flexGrow: 1, overflow: 'auto', p: 3 }}>
-        <AppBar position="static" elevation={0} sx={{ bgcolor: 'transparent', mb: 3 }}>
-          <Toolbar sx={{ px: 0 }}>
-            <Typography variant="h4" component="h1" fontWeight="bold" color="text.primary">
-              Alpha Dashboard
-            </Typography>
+        <Sidebar
+          activeTab={activeTab}
+          setActiveTab={handleTabChange}
+          collapsed={sidebarCollapsed}
+          onToggle={() => setSidebarCollapsed(collapsed => !collapsed)}
+        />
+
+      <Box
+        component="main"
+        sx={{ flexGrow: 1, overflow: 'auto', p: 3 }}
+      >
+        <AppBar
+          position="static"
+          elevation={0}
+          sx={{ bgcolor: 'transparent', mb: isHomePage ? 3 : 1 }}
+        >
+          <Toolbar
+            sx={{
+              px: 0,
+              minHeight: isHomePage ? undefined : '40px !important',
+            }}
+          >
+            {isHomePage && (
+              <Typography variant="h4" component="h1" fontWeight="bold" color="text.primary">
+                Alpha Dashboard
+              </Typography>
+            )}
             <Box sx={{ flexGrow: 1 }} />
             <Tooltip title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}>
               <IconButton onClick={() => setIsDarkMode(!isDarkMode)} color="inherit">
@@ -118,9 +139,11 @@ const AppContent: React.FC = () => {
           </Toolbar>
         </AppBar>
 
-        <Typography variant="subtitle1" color="text.secondary" sx={{ mb: 4 }}>
-          QuantQuill Strategy Execution Platform
-        </Typography>
+        {isHomePage && (
+          <Typography variant="subtitle1" color="text.secondary" sx={{ mb: 4 }}>
+            QuantQuill Strategy Execution Platform
+          </Typography>
+        )}
 
         {/* Route-based content */}
         <Routes>

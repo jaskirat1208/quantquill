@@ -80,6 +80,8 @@ export interface RSIParams {
 export interface SidebarProps {
   activeTab: string
   setActiveTab: (tab: string) => void
+  collapsed: boolean
+  onToggle: () => void
 }
 
 export interface StrategyPanelProps {
